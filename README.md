@@ -63,9 +63,29 @@ python qos.py hardware backends
 ```bash
 python tests/test_algorithms.py   # 15 tests: every algorithm vs expected outcome
 python tests/test_os.py           # 21 tests: scheduler, qubits, sessions, qfs, scenarios
+python tests/test_crypto.py       # 12 tests: Shor 15/21/33, Grover PIN + toy-hash preimage, security table
 ```
 
-All 36 tests pass on the reference machine (2 CPU, 7 GB RAM).
+All 48 tests pass on the reference machine (2 CPU, 7 GB RAM).
+
+## Cryptanalysis Lab (educational)
+
+```bash
+python qos.py crypto-demo shor --n 21     # Shor factoring demo (N = 15, 21, 33)
+python qos.py crypto-demo pin --pin 1234  # Grover 4-digit PIN search (~101 vs ~8192 queries)
+python qos.py crypto-demo hash            # classical vs quantum security-bits table
+```
+
+Or open the web UI (`python qos.py serve`) → **Cryptanalysis Lab**.
+
+**Safety rule — read this:** this lab is toy-scale education ONLY. It factors
+tiny numbers, finds 4-digit PINs, and searches 8-bit toy hashes on a local
+simulator. It is NOT a password cracker and NOT a hacking tool: no code path
+accepts a real hash, real password, or real key size, and no guide for attacking
+real systems is included. Real RSA-2048 needs millions of error-corrected
+qubits; real bcrypt/SHA-256 are untouched by Grover at any feasible scale.
+Quantum-safe crypto already exists: NIST ML-KEM (Kyber), ML-DSA (Dilithium),
+SLH-DSA (SPHINCS+).
 
 ## Honest limits
 
@@ -73,7 +93,7 @@ All 36 tests pass on the reference machine (2 CPU, 7 GB RAM).
 |---|---|
 | Local simulator | Statevector memory doubles per qubit; this machine is comfortable to ~20 qubits, hard cap 25. Beyond that you need a bigger machine or real hardware. |
 | Real QPU | Requires YOUR free IBM Quantum token; free-tier jobs wait in IBM's fair-share queue (minutes–hours). QuantumOS does not include any token. |
-| Shor | Demo ONLY for N=15, a=2 (8 qubits). Factoring anything real needs thousands of error-corrected qubits — no laptop or current QPU does it. |
+| Shor | Demos for N=15, 21, 33 (up to 18 qubits, generic order-finding). Factoring anything real needs millions of error-corrected qubits — no laptop or current QPU does it. |
 | Grover | Quadratic speedup is real but the oracle (the "sensor") is assumed given — building oracles is the hard part in practice. |
 | VQE H₂ | Minimal STO-3G basis, fixed bond length; reports electronic energy (-1.857 Ha). Real chemistry needs larger basis sets and error mitigation. |
 | QAOA | Heuristic. p=1 provably caps at ~70% on our 6-node graph (verified by grid search); p=2 reaches ~88%. Classical brute force wins at this size. |
