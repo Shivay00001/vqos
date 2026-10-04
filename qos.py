@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from quantumos import QuantumOS, JobStatus  # noqa: E402
 from quantumos import algorithms as A  # noqa: E402
 from quantumos import analysis as az  # noqa: E402
+from quantumos import cryptanalysis as CX  # noqa: E402
 from quantumos.resources import analyze_circuit, format_report  # noqa: E402
 from quantumos.scenarios import SCENARIOS  # noqa: E402
 
@@ -110,6 +111,28 @@ def cmd_hardware(args):
             print(b)
 
 
+def cmd_crypto_demo(args):
+    """Cryptanalysis Lab — toy-scale educational demos only."""
+    shots = args.shots or 1024
+    print("=== Quantum Cryptanalysis Lab (EDUCATIONAL — toy scale only) ===")
+    if args.demo == "shor":
+        d = CX.shor_demo(args.n, shots=shots)
+        print(f"Shor: N={d['N']} -> factors {d['factors']} "
+              f"(a={d['a']}, tried {d['a_tried']}, {d['qubits']} qubits)")
+        print("top QPE outcomes:", d["top_counts"][:3])
+        print("NOTE:", d["reality_note"])
+    elif args.demo == "pin":
+        d = CX.grover_pin_demo(args.pin, shots=shots)
+        print(f"Grover PIN: search space {d['search_space']}, "
+              f"found {d['found']} (share {d['dominant_share']:.1%})")
+        print(f"  quantum queries: ~{d['grover_iterations']} vs "
+              f"classical average tries: ~{d['classical_avg_tries']}")
+        print("NOTE:", d["reality_note"])
+    elif args.demo == "hash":
+        print(CX.format_hash_table())
+    print("PQ:", CX.POST_QUANTUM_NOTE)
+
+
 def main():
     p = argparse.ArgumentParser(prog="qos", description="QuantumOS command line")
     p.add_argument("--qubits", type=int, default=25)
@@ -136,6 +159,13 @@ def main():
     h.set_defaults(func=cmd_hardware)
 
     sub.add_parser("status", help="show OS status").set_defaults(func=cmd_status)
+
+    c = sub.add_parser("crypto-demo", help="Cryptanalysis Lab (educational)")
+    c.add_argument("demo", choices=["shor", "pin", "hash"])
+    c.add_argument("--n", type=int, default=21, help="N to factor (15, 21, 33)")
+    c.add_argument("--pin", type=int, default=1234, help="4-digit PIN to find")
+    c.add_argument("--shots", type=int, default=None)
+    c.set_defaults(func=cmd_crypto_demo)
 
     args = p.parse_args()
     args.func(args)
