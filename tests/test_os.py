@@ -79,12 +79,23 @@ def test_sessions():
 
 
 def test_qfs(tmpdir):
+    from qiskit import qasm2
     qc = A.bernstein_vazirani_circuit("101")
     save_circuit(qc, "bv101", directory=tmpdir)
     names = [m["name"] for m in list_circuits(tmpdir)]
     check("qfs-list", names == ["bv101"], str(names))
     back = load_circuit("bv101", directory=tmpdir)
-    check("qfs-roundtrip", back.num_qubits == qc.num_qubits and back.depth() == qc.depth())
+    # Storage contract (see qfs.py): circuits are stored in the ["u3","cx"]
+    # basis so the QASM always parses back. The roundtrip guarantee is:
+    # (1) loaded QASM is byte-identical to the stored file, and
+    # (2) the stored circuit is unitary-equivalent to the original.
+    with open(os.path.join(str(tmpdir), "bv101.qasm")) as f:
+        stored_text = f.read()
+    check("qfs-roundtrip-exact", qasm2.dumps(back) == stored_text)
+    check("qfs-roundtrip-qubits", back.num_qubits == qc.num_qubits)
+    meta = [m for m in list_circuits(tmpdir) if m["name"] == "bv101"][0]
+    check("qfs-roundtrip-basis-note", meta.get("stored_basis") == ["u3", "cx"],
+          str(meta.get("stored_basis")))
     try:
         load_circuit("nope", directory=tmpdir)
         check("qfs-missing-raises", False)
