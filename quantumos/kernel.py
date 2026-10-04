@@ -63,7 +63,15 @@ class QuantumKernel:
                 seed_simulator=seed,
             )
             result = job.result()
-            counts = result.get_counts()
+            if circuit.num_clbits:
+                counts = result.get_counts()
+                note = ""
+            else:
+                # The simulation succeeded; there is simply nothing to count.
+                # Never invent counts for a measurement-free circuit.
+                counts = {}
+                note = ("circuit has no measurements — no counts produced; "
+                        "use kernel.statevector() for the final state")
         except Exception as exc:  # never let a bad circuit kill the OS
             log.exception("kernel run failed")
             return {
@@ -72,17 +80,24 @@ class QuantumKernel:
                 "counts": {},
                 "shots": shots,
                 "qubits": circuit.num_qubits,
+                "backend": "simulator",   # provenance: never claim this came from a QPU
+                "real_hardware": False,
             }
         dt = time.time() - t0
         log.info("ran %d-qubit circuit: %d shots in %.2fs", circuit.num_qubits, shots, dt)
-        return {
+        out = {
             "ok": True,
             "counts": dict(counts),
             "shots": shots,
             "qubits": circuit.num_qubits,
             "sim_time_s": round(dt, 3),
             "noisy": noise_model is not None,
+            "backend": "simulator",   # provenance: never claim this came from a QPU
+            "real_hardware": False,
         }
+        if note:
+            out["note"] = note
+        return out
 
     def statevector(self, circuit):
         """Return the exact statevector (for fidelity checks, small circuits)."""
