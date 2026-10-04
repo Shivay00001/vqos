@@ -42,9 +42,10 @@ class Job:
 class JobScheduler:
     """Priority job queue with synchronous drain and optional auto-worker."""
 
-    def __init__(self, kernel, hardware=None):
+    def __init__(self, kernel, hardware=None, history=None):
         self.kernel = kernel
         self.hardware = hardware
+        self.history = history  # optional JobHistory: recorded on completion
         self._jobs = {}
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
@@ -101,6 +102,11 @@ class JobScheduler:
             job.error = f"{type(exc).__name__}: {exc}"
             job.result = {"ok": False, "error": job.error}
         job.finished_at = time.time()
+        if self.history is not None:
+            try:
+                self.history.record(job)
+            except Exception:  # history must never break execution
+                log.exception("job history record failed for #%d", job.job_id)
 
     def process_next(self):
         """Run the single highest-priority queued job. Returns job_id or None."""
