@@ -107,12 +107,23 @@ def cmd_hardware(args):
         print("token saved (mode 600). It is never printed or logged.")
     elif args.hw_cmd == "backends":
         qos = _boot(args)
-        for b in qos.hardware.backends():
+        try:
+            backends = qos.hardware.backends()
+        except RuntimeError as exc:
+            print(f"hardware unavailable: {exc}")
+            sys.exit(1)
+        for b in backends:
             print(b)
 
 
 def cmd_crypto_demo(args):
     """Cryptanalysis Lab — toy-scale educational demos only."""
+    if args.demo == "shor" and args.n not in (15, 21, 33):
+        print(f"error: toy demo supports N = 15, 21, 33 only (got {args.n})")
+        sys.exit(1)
+    if args.demo == "pin" and not 0 <= args.pin <= 9999:
+        print(f"error: PIN must be 0..9999 (got {args.pin})")
+        sys.exit(1)
     shots = args.shots or 1024
     print("=== Quantum Cryptanalysis Lab (EDUCATIONAL — toy scale only) ===")
     if args.demo == "shor":
