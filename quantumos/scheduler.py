@@ -53,8 +53,12 @@ class JobScheduler:
 
     # ---- submission ----
     def submit(self, circuit, name="job", shots=None, priority=0, backend="simulator", noise_model=None):
-        if backend == "ibm" and self.hardware is None:
-            raise RuntimeError("IBM backend requested but no hardware configured (see hardware.py).")
+        if backend == "ibm" and (self.hardware is None or not self.hardware.is_configured()):
+            raise RuntimeError(
+                "IBM backend requested but no IBM Quantum token is configured — refusing to "
+                "queue a job that could never reach a QPU. Get a free token at quantum.ibm.com, "
+                "then run: qos hardware save-token <TOKEN>  (or set QUANTUMOS_IBM_TOKEN)."
+            )
         job = Job(
             job_id=next(self._ids),
             name=name,
@@ -84,6 +88,10 @@ class JobScheduler:
                 result = self.hardware.submit(job.circuit, shots=job.shots)
             else:
                 result = self.kernel.run(job.circuit, shots=job.shots, noise_model=getattr(job, "noise_model", None))
+            # Backend provenance is mandatory on every result: a result must
+            # never be mistaken for coming from real hardware when it did not.
+            result.setdefault("backend", job.backend)
+            result.setdefault("real_hardware", job.backend == "ibm")
             job.result = result
             job.status = JobStatus.DONE if result.get("ok") else JobStatus.FAILED
             job.error = result.get("error", "")
