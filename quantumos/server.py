@@ -1,7 +1,5 @@
 """QuantumOS web UI: submit jobs, watch the queue, inspect results."""
 
-import io
-
 from flask import Flask, jsonify, redirect, render_template_string, request, url_for
 
 from . import algorithms as A
@@ -30,6 +28,21 @@ def create_app(qos):
     def page(body):
         return render_template_string(PAGE, body=body)
 
+    def bad_request(msg):
+        return page(f"<p class=bad>bad request: {msg}</p>"), 400
+
+    def parse_int(raw, name, minimum=None, maximum=None):
+        """Parse an int form/query param; returns (value, error_response)."""
+        try:
+            v = int(raw)
+        except (TypeError, ValueError):
+            return None, bad_request(f"'{name}' must be an integer, got {raw!r}")
+        if minimum is not None and v < minimum:
+            return None, bad_request(f"'{name}' must be >= {minimum}, got {v}")
+        if maximum is not None and v > maximum:
+            return None, bad_request(f"'{name}' must be <= {maximum}, got {v}")
+        return v, None
+
     @app.get("/")
     def index():
         st = qos.status()
@@ -55,9 +68,13 @@ def create_app(qos):
 
     @app.post("/submit")
     def submit():
-        algo = request.form["algo"]
-        shots = int(request.form.get("shots", 1024))
-        prio = int(request.form.get("priority", 0))
+        algo = request.form.get("algo", "")
+        shots, err = parse_int(request.form.get("shots", 1024), "shots", minimum=1, maximum=1_000_000)
+        if err:
+            return err
+        prio, err = parse_int(request.form.get("priority", 0), "priority", minimum=-1000, maximum=1000)
+        if err:
+            return err
         builders = {
             "grover": lambda: A.grover_circuit(4, 5),
             "deutsch_jozsa": lambda: A.deutsch_jozsa_circuit(3, "balanced"),
@@ -66,7 +83,7 @@ def create_app(qos):
             "superdense": lambda: A.superdense_circuit("10"),
         }
         if algo not in builders:
-            return page("<p class=bad>unknown algorithm</p>"), 400
+            return bad_request(f"unknown algorithm {algo!r}")
         circuit = builders[algo]()
         jid = qos.scheduler.submit(circuit, name=algo, shots=shots, priority=prio)
         qos.scheduler.drain()
@@ -132,9 +149,11 @@ def create_app(qos):
 
     @app.get("/crypto/shor")
     def crypto_shor():
-        n = int(request.args.get("n", 21))
+        n, err = parse_int(request.args.get("n", 21), "n")
+        if err:
+            return err
         if n not in (15, 21, 33):
-            return page("<p class=bad>toy demo supports N = 15, 21, 33 only</p>"), 400
+            return bad_request("toy demo supports N = 15, 21, 33 only")
         d = CX.shor_demo(n, shots=1024)
         body = f"<h2>Shor: N={d['N']} → factors {d['factors']}</h2>"
         body += f"<p>a={d['a']} (tried {d['a_tried']}), {d['qubits']} qubits</p>"
@@ -145,9 +164,9 @@ def create_app(qos):
 
     @app.get("/crypto/pin")
     def crypto_pin():
-        pin = int(request.args.get("pin", 1234))
-        if not 0 <= pin <= 9999:
-            return page("<p class=bad>PIN must be 0–9999</p>"), 400
+        pin, err = parse_int(request.args.get("pin", 1234), "pin", minimum=0, maximum=9999)
+        if err:
+            return err
         d = CX.grover_pin_demo(pin, shots=256)
         body = f"<h2>Grover 4-digit PIN: found {d['found']}</h2>"
         body += (f"<p>search space {d['search_space']}, dominant share "
