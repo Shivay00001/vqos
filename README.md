@@ -1,4 +1,8 @@
-# QuantumOS ⚛
+# VQOS ⚛ (formerly QuantumOS)
+
+> **Note:** this project was renamed from `quantumos` to **VQOS** (VisionQuantech
+> Quantum Operating System). The package is still imported as `quantumos`;
+> only the repo/project name changed.
 
 A quantum computer operating system by **VisionQuantech Lab** — local quantum
 simulation today, real quantum hardware when you're ready.
@@ -105,27 +109,67 @@ SLH-DSA (SPHINCS+).
 | Grover | Quadratic speedup is real but the oracle (the "sensor") is assumed given — building oracles is the hard part in practice. |
 | VQE H₂ | Minimal STO-3G basis, fixed bond length; reports electronic energy (-1.857 Ha). Real chemistry needs larger basis sets and error mitigation. |
 | QAOA | Heuristic. p=1 provably caps at ~70% on our 6-node graph (verified by grid search); p=2 reaches ~88%. Classical brute force wins at this size. |
-| Noise model | Toy depolarizing model, NOT a real device's noise. The noise-impact scenario shows the *direction* of the gap, not its size on hardware. |
+| Noise model | Realistic device noise available: T1/T2 thermal relaxation + depolarizing + readout error from a 5-qubit device profile (`quantumos/noise.py`), with a density-matrix simulation path. The old toy depolarizing model remains for quick demos. |
 | "Quantum advantage" | None claimed. Everything here runs faster classically at these sizes — this OS is for learning, prototyping, and honest benchmarking. |
+| D-Wave annealing | Interface ready (`quantumos/annealing.py`: QUBO/BQM submit path). Refuses loudly without an API token — free path is the D-Wave Quantum LaunchPad program. QUBO builders + exact classical verifier included. |
+| Pulse control | Not implemented — needs real QPU hardware; no honest simulated version at this scale. |
+
+## New in v1.1 (gap-fill)
+
+**Algorithms** (`quantumos/advanced_algorithms.py`): Simon's, standalone QPE,
+quantum counting, amplitude estimation, 3-qubit repetition-code QEC demo
+(exact logical-vs-physical error rates), HHL 2×2 (fidelity 1.0 verified),
+discrete quantum walk (ballistic spread verified vs classical).
+
+**Systems**: realistic noise models + 5-qubit device profile + density-matrix
+path (`noise.py`); transpiler passes — basis decomposition, inverse
+cancellation, 1q merging, coupling-map layout/routing with before/after
+report (`transpile.py`); readout-error mitigation + zero-noise extrapolation
+(`mitigation.py`); quantum volume + randomized benchmarking (`benchmarks.py`);
+hybrid variational sessions with persisted history (`runtime.py`); SQLite
+job history (`qos.py jobs list/show`); D-Wave annealing interface
+(`annealing.py`).
+
+**Features**: circuit diagrams (text + PNG), Bloch sphere, measurement
+histograms (`viz.py`); web UI `/visualize` page and per-job
+`/jobs/<id>/{histogram,diagram}.png`.
+
+```
+qos.py benchmark qv --n 3      # quantum volume (ideal + noisy)
+qos.py benchmark rb            # randomized benchmarking -> EPC
+qos.py transpile-demo          # transpiler stage-by-stage report
+qos.py mitigate-demo           # readout mitigation + ZNE demos
+qos.py jobs list               # persistent job history
+qos.py anneal status           # D-Wave backend status
+```
 
 ## Layout
 
 ```
 quantumos/          the OS package
   kernel.py         Aer execution engine
-  scheduler.py      job queue
+  scheduler.py      job queue (records to SQLite history)
   qubits.py         register manager
   sessions.py       multi-program sessions
   qfs.py            circuit filesystem
   resources.py      circuit analysis
   algorithms.py     9 algorithms
+  advanced_algorithms.py  Simon, QPE, counting, AE, QEC, HHL, quantum walk
+  noise.py          realistic noise models + device profile + density matrix
+  transpile.py      basis/inverse-cancel/1q-merge/layout-route passes
+  mitigation.py     readout mitigation + zero-noise extrapolation
+  benchmarks.py     quantum volume + randomized benchmarking
+  runtime.py        hybrid variational sessions
+  jobs_db.py        SQLite job history
+  viz.py            circuit diagrams, Bloch sphere, histograms
+  annealing.py      D-Wave Ocean interface (honest, needs token)
   scenarios.py      5 real-world scenarios
   analysis.py       histograms, plots, noise reports
   hardware.py       IBM Quantum backend (optional)
-  server.py         web UI
+  server.py         web UI (+ /visualize, per-job PNGs)
   system.py         QuantumOS facade
 qos.py              CLI
-tests/              36 tests
+tests/              82 tests
 ```
 
 ## License
