@@ -6,6 +6,7 @@ from flask import Flask, jsonify, redirect, render_template_string, request, url
 
 from . import algorithms as A
 from . import analysis as az
+from . import cryptanalysis as CX
 from .resources import analyze_circuit, format_report
 from .scenarios import SCENARIOS
 
@@ -17,7 +18,7 @@ pre{background:#161b22;padding:1em;overflow:auto}.ok{color:#3fb950}.bad{color:#f
 button,input,select{background:#161b22;color:#c9d1d9;border:1px solid #30363d;padding:6px}</style>
 </head><body>
 <h1>⚛ QuantumOS</h1>
-<p><a href="/">status</a> · <a href="/submit">submit job</a> · <a href="/scenarios">scenarios</a></p>
+<p><a href="/">status</a> · <a href="/submit">submit job</a> · <a href="/scenarios">scenarios</a> · <a href="/crypto">cryptanalysis lab</a></p>
 {{body}}
 </body></html>
 """
@@ -113,5 +114,56 @@ def create_app(qos):
     @app.get("/api/status")
     def api_status():
         return jsonify(qos.status())
+
+    # ---------------- Cryptanalysis Lab (educational, toy scale) ----------------
+    @app.get("/crypto")
+    def crypto_home():
+        body = """<h2>🔐 Cryptanalysis Lab <small>(educational — toy scale only)</small></h2>
+        <p>How quantum computers <i>would</i> attack crypto — demonstrated on tiny
+        toy inputs. <b>Not a password cracker. Not a hacking tool.</b></p>
+        <h3>Shor factoring demos</h3><ul>
+        <li><a href="/crypto/shor?n=15">N=15</a> · <a href="/crypto/shor?n=21">N=21</a> ·
+            <a href="/crypto/shor?n=33">N=33</a></li></ul>
+        <h3>Grover demos</h3>
+        <form method=get action="/crypto/pin">4-digit PIN
+          <input name=pin value=1234 size=6> <button>find it</button></form>
+        <p><a href="/crypto/hash">classical vs quantum security-bits table</a></p>"""
+        return page(body)
+
+    @app.get("/crypto/shor")
+    def crypto_shor():
+        n = int(request.args.get("n", 21))
+        if n not in (15, 21, 33):
+            return page("<p class=bad>toy demo supports N = 15, 21, 33 only</p>"), 400
+        d = CX.shor_demo(n, shots=1024)
+        body = f"<h2>Shor: N={d['N']} → factors {d['factors']}</h2>"
+        body += f"<p>a={d['a']} (tried {d['a_tried']}), {d['qubits']} qubits</p>"
+        body += f"<p><b>NOTE:</b> {d['reality_note']}</p>"
+        body += f"<p><b>Quantum-safe:</b> {d['post_quantum']}</p>"
+        body += "<p><a href='/crypto'>← back</a></p>"
+        return page(body)
+
+    @app.get("/crypto/pin")
+    def crypto_pin():
+        pin = int(request.args.get("pin", 1234))
+        if not 0 <= pin <= 9999:
+            return page("<p class=bad>PIN must be 0–9999</p>"), 400
+        d = CX.grover_pin_demo(pin, shots=256)
+        body = f"<h2>Grover 4-digit PIN: found {d['found']}</h2>"
+        body += (f"<p>search space {d['search_space']}, dominant share "
+                 f"{d['dominant_share']:.1%}</p>")
+        body += (f"<p>quantum queries ~{d['grover_iterations']} vs classical "
+                 f"average ~{d['classical_avg_tries']} tries</p>")
+        body += f"<p><b>NOTE:</b> {d['reality_note']}</p>"
+        body += f"<p><b>Quantum-safe:</b> {d['post_quantum']}</p>"
+        body += "<p><a href='/crypto'>← back</a></p>"
+        return page(body)
+
+    @app.get("/crypto/hash")
+    def crypto_hash():
+        body = "<h2>Security bits: classical vs quantum</h2>"
+        body += f"<pre>{CX.format_hash_table()}</pre>"
+        body += "<p><a href='/crypto'>← back</a></p>"
+        return page(body)
 
     return app
