@@ -13,7 +13,7 @@ QuantumOS treats quantum programs like an OS treats processes:
 | Process queue | `JobScheduler` — priorities, QUEUED/RUNNING/DONE/FAILED/CANCELLED |
 | Memory manager | `QubitManager` — isolated qubit registers per session |
 | Users/sessions | `SessionManager` — separate contexts, auto-cleanup |
-| Filesystem | `qfs` — save/load circuits as QASM + JSON |
+| Filesystem | `qfs` — save/load circuits as QASM + JSON (stored in `["u3","cx"]` basis so QASM round-trips byte-exact; unitary-equivalent to the original) |
 | System monitor | `resources.analyze_circuit` — depth, gate counts, width |
 | Device drivers | `hardware.IBMQuantumBackend` — real QPUs via IBM Quantum free tier |
 
@@ -62,11 +62,19 @@ python qos.py hardware backends
 
 ```bash
 python tests/test_algorithms.py   # 15 tests: every algorithm vs expected outcome
-python tests/test_os.py           # 21 tests: scheduler, qubits, sessions, qfs, scenarios
+python tests/test_os.py           # 23 tests: scheduler, qubits, sessions, qfs, scenarios
 python tests/test_crypto.py       # 12 tests: Shor 15/21/33, Grover PIN + toy-hash preimage, security table
+python -m pytest tests/           # 50 tests: everything above + tests/test_audit.py
+                                  # (priority queue-jumping, session isolation, exact QASM
+                                  # roundtrip, backend provenance, web 400s, hw honesty)
 ```
 
-All 48 tests pass on the reference machine (2 CPU, 7 GB RAM).
+All tests pass on the reference machine (2 CPU, 7 GB RAM).
+
+Every result carries backend provenance (`"backend": "simulator"` /
+`"real_hardware": false`); nothing is ever presented as QPU output unless
+it really ran on a QPU. Without an IBM token, IBM-backend jobs are refused
+at submit time — never queued, never faked.
 
 ## Cryptanalysis Lab (educational)
 
