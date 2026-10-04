@@ -1,10 +1,15 @@
 """QuantumOS web UI: submit jobs, watch the queue, inspect results."""
 
-from flask import Flask, jsonify, redirect, render_template_string, request, url_for
+import math
+
+import numpy as np
+from flask import Flask, jsonify, redirect, render_template_string, request, url_for, Response
 
 from . import algorithms as A
+from . import advanced_algorithms as AA
 from . import analysis as az
 from . import cryptanalysis as CX
+from . import viz as VZ
 from .resources import analyze_circuit, format_report
 from .scenarios import SCENARIOS
 
@@ -16,7 +21,7 @@ pre{background:#161b22;padding:1em;overflow:auto}.ok{color:#3fb950}.bad{color:#f
 button,input,select{background:#161b22;color:#c9d1d9;border:1px solid #30363d;padding:6px}</style>
 </head><body>
 <h1>⚛ QuantumOS</h1>
-<p><a href="/">status</a> · <a href="/submit">submit job</a> · <a href="/scenarios">scenarios</a> · <a href="/crypto">cryptanalysis lab</a></p>
+<p><a href="/">status</a> · <a href="/submit">submit job</a> · <a href="/scenarios">scenarios</a> · <a href="/crypto">cryptanalysis lab</a> · <a href="/visualize">visualize</a></p>
 {{body}}
 </body></html>
 """
@@ -184,5 +189,68 @@ def create_app(qos):
         body += f"<pre>{CX.format_hash_table()}</pre>"
         body += "<p><a href='/crypto'>← back</a></p>"
         return page(body)
+
+    # ---------------- Visualization ----------------
+    @app.get("/visualize")
+    def visualize():
+        demos = {
+            "bell": "Bell pair (bloch + histogram)",
+            "grover": "Grover 2-qubit (circuit + histogram)",
+            "qft": "QFT 3-qubit (circuit diagram)",
+        }
+        algo = request.args.get("algo", "bell")
+        if algo not in demos:
+            return bad_request(f"unknown demo {algo!r}")
+        from qiskit import QuantumCircuit
+        from qiskit.quantum_info import Statevector
+        body = "<h2>Visualize</h2><p>"
+        body += " · ".join(f"<a href='/visualize?algo={k}'>{k}</a>" for k in demos)
+        body += "</p>"
+        if algo == "bell":
+            qc = QuantumCircuit(2, 2)
+            qc.h(0)
+            qc.cx(0, 1)
+            qc.measure([0, 1], [0, 1])
+            # Bloch sphere needs a pure single-qubit state: show |+> (the
+            # state of qubit 0 right after its H, before entanglement).
+            plus = np.array([1 / math.sqrt(2), 1 / math.sqrt(2)])
+            import base64
+            bloch = VZ.bloch_png(plus, title="qubit 0 after H: |+>")
+            b64 = base64.b64encode(bloch).decode()
+            body += ("<h3>Bloch sphere — |+⟩ state</h3>"
+                     f"<img src='data:image/png;base64,{b64}'>")
+            hist = VZ.histogram_png({"00": 512, "11": 512}, title="ideal Bell outcomes")
+            b64h = base64.b64encode(hist).decode()
+            body += f"<h3>Outcome histogram (ideal)</h3><img src='data:image/png;base64,{b64h}'>"
+        elif algo == "grover":
+            qc = A.grover_circuit(2, 3, iterations=1)
+            body += f"<h3>Grover circuit (2 qubits, marked 3)</h3><pre>{VZ.circuit_text(qc)}</pre>"
+        elif algo == "qft":
+            qc = A.qft_circuit(3)
+            body += f"<h3>QFT circuit (3 qubits)</h3><pre>{VZ.circuit_text(qc)}</pre>"
+        return page(body)
+
+    @app.get("/jobs/<int:job_id>/histogram.png")
+    def job_histogram(job_id):
+        try:
+            j = qos.scheduler.get(job_id)
+        except KeyError:
+            return page("<p class=bad>no such job</p>"), 404
+        counts = (j.result or {}).get("counts", {})
+        if not counts:
+            return bad_request("job has no counts to plot")
+        png = VZ.histogram_png(counts, title=f"job #{job_id} outcomes")
+        return Response(png, mimetype="image/png")
+
+    @app.get("/jobs/<int:job_id>/diagram.png")
+    def job_diagram(job_id):
+        try:
+            j = qos.scheduler.get(job_id)
+        except KeyError:
+            return page("<p class=bad>no such job</p>"), 404
+        if j.circuit is None:
+            return bad_request("job has no circuit")
+        png = VZ.circuit_png(j.circuit)
+        return Response(png, mimetype="image/png")
 
     return app
