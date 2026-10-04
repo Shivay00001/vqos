@@ -1,0 +1,7 @@
+qiskit>=1.0
+qiskit-aer>=0.14
+numpy
+matplotlib
+flask
+# optional — only needed for real quantum hardware (IBM Quantum free tier):
+# qiskit-ibm-runtime
