@@ -1,5 +1,7 @@
 # VQOS ⚛ (formerly QuantumOS)
 
+Built by [VisionQuantech](https://visionquantech.com) — AI agents, apps & tools for small businesses.
+
 > **Note:** this project was renamed from `quantumos` to **VQOS** (VisionQuantech
 > Quantum Operating System). The package is still imported as `quantumos`;
 > only the repo/project name changed.
